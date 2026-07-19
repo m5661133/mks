@@ -33,7 +33,19 @@ python -m puzzle.cli search --start 1 --end 200000 \
 
 # كنغرين بولارد لحل ECDLP في نطاق (المسار الثاني: مفتاح عام معروف)
 python -m puzzle.cli kangaroo --a 0x100000 --b 0x1fffff --pubkey <hex>
+
+# حاسبة الجدوى: احتمال/عائد/زمن/تكلفة + قرار EV/Cost
+python -m puzzle.cli estimate 71 --gpu "GTX 1080 + GTX 1060" \
+    --prize 7.1 --btc-price 100000 --gpu-price 0.20
+
+# قياس معدّل CPU (تعليمي — لتلمس فارق GPU)
+python -m puzzle.cli bench
 ```
+
+> **عتاد GTX 1080 + GTX 1060:** راجع الملحق 9.5 في الوثيقة. باختصار: القوة
+> الغاشمة على #71 ≈ 34,000 سنة متوقّعة (EV/Cost ≈ 0.006 = تعليمي فقط). استخدم
+> الكرتين للتعلّم والقياس وتدريب كنغرين، لا كرهان مالي. حاوية Claude السحابية
+> بلا GPU — شغّل الكرتين على جهازك المحلي بعد `git clone`.
 
 ## الوحدات
 
@@ -46,6 +58,8 @@ python -m puzzle.cli kangaroo --a 0x100000 --b 0x1fffff --pubkey <hex>
 | [`puzzle/kangaroo.py`](puzzle/kangaroo.py) | المسار الثاني: كنغرين بولارد (ECDLP) |
 | [`puzzle/verify.py`](puzzle/verify.py) | التحقّق المستقل من أي مفتاح مرشّح |
 | [`puzzle/puzzles.py`](puzzle/puzzles.py) | بنية التحدّي، النطاقات، ألغاز محلولة للتحقق |
+| [`puzzle/estimate.py`](puzzle/estimate.py) | حاسبة الجدوى: احتمال/عائد/زمن/تكلفة/قرار |
+| [`puzzle/bench.py`](puzzle/bench.py) | قياس معدّل CPU (تعليمي) |
 
 ## المسندات المُتحقَّق منها
 

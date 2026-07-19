@@ -154,6 +154,61 @@ class TestKangaroo(unittest.TestCase):
             self.assertEqual(res.private_key, secret)
 
 
+class TestEstimate(unittest.TestCase):
+    def test_full_scan_years(self):
+        from puzzle.estimate import SECONDS_PER_YEAR, analyze
+
+        # عند معدّل = مساحة/ثانية، فحص كامل يستغرق ثانية واحدة = 1/عدد الثواني بالسنة
+        r = analyze(20, search_space(20))  # keys/s == space ⇒ full scan = 1 ثانية
+        self.assertAlmostEqual(r.full_scan_years, 1 / SECONDS_PER_YEAR, places=12)
+        self.assertAlmostEqual(r.expected_years_to_find, r.full_scan_years / 2)
+
+    def test_probability_capped(self):
+        from puzzle.estimate import analyze
+
+        r = analyze(10, 1e18)  # معدّل هائل مقابل نطاق صغير ⇒ احتمال = 1
+        self.assertEqual(r.probability_per_year, 1.0)
+
+    def test_ev_and_decision(self):
+        from puzzle.estimate import analyze, decide
+
+        r = analyze(71, 0.55e9, prize_btc=7.1, btc_price_usd=100_000,
+                    gpu_price_usd_per_hour=0.20)
+        self.assertIsNotNone(r.ev_over_cost)
+        self.assertLess(r.ev_over_cost, 0.25)
+        self.assertEqual(r.verdict, decide(r.ev_over_cost))
+
+    def test_free_compute_infinite_ratio(self):
+        from puzzle.estimate import analyze
+
+        r = analyze(71, 0.55e9, prize_btc=7.1, btc_price_usd=100_000,
+                    gpu_price_usd_per_hour=0.0)
+        self.assertEqual(r.ev_over_cost, float("inf"))
+
+    def test_cost_per_1e15(self):
+        from puzzle.estimate import analyze
+
+        # عند 1e12 keys/s وسعر 1$/ساعة: 1e15 مفتاح = 1000 ثانية = 1000/3600 ساعة
+        r = analyze(50, 1e12, gpu_price_usd_per_hour=1.0)
+        self.assertAlmostEqual(r.cost_per_1e15_keys_usd, 1000 / 3600, places=6)
+
+    def test_decide_thresholds(self):
+        from puzzle.estimate import decide
+
+        self.assertIn("تعليمي", decide(0.1))
+        self.assertIn("تحسين", decide(0.5))
+        self.assertIn("توسّع", decide(2.0))
+
+
+class TestBench(unittest.TestCase):
+    def test_bench_runs(self):
+        from puzzle.bench import benchmark_derive
+
+        out = benchmark_derive(iterations=50)
+        self.assertEqual(out["iterations"], 50)
+        self.assertGreater(out["keys_per_second"], 0)
+
+
 class TestVerify(unittest.TestCase):
     def test_verify_address(self):
         self.assertTrue(

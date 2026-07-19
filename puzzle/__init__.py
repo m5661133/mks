@@ -13,7 +13,17 @@
 كل شيء تعليمي وبطيء عمداً من أجل الوضوح. راجع docs/استراتيجية-ألغاز-بيتكوين.md.
 """
 
-from . import hash160, kangaroo, keys, linear_search, puzzles, secp256k1, verify  # noqa: F401
+from . import (  # noqa: F401
+    bench,
+    estimate,
+    hash160,
+    kangaroo,
+    keys,
+    linear_search,
+    puzzles,
+    secp256k1,
+    verify,
+)
 
 __all__ = [
     "secp256k1",
@@ -23,4 +33,6 @@ __all__ = [
     "kangaroo",
     "verify",
     "puzzles",
+    "estimate",
+    "bench",
 ]

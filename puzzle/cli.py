@@ -111,6 +111,37 @@ def cmd_kangaroo(args) -> int:
     return 1
 
 
+def cmd_estimate(args) -> int:
+    from .estimate import GPU_LINEAR_REFERENCE, analyze
+
+    rate = args.rate
+    if rate is None and args.gpu:
+        if args.gpu not in GPU_LINEAR_REFERENCE:
+            print("كروت معروفة: " + ", ".join(GPU_LINEAR_REFERENCE), file=sys.stderr)
+            return 2
+        rate = GPU_LINEAR_REFERENCE[args.gpu]
+    if rate is None:
+        print("حدّد --rate (keys/s) أو --gpu", file=sys.stderr)
+        return 2
+
+    report = analyze(
+        args.puzzle,
+        rate,
+        prize_btc=args.prize,
+        btc_price_usd=args.btc_price,
+        gpu_price_usd_per_hour=args.gpu_price,
+    )
+    print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_bench(args) -> int:
+    from .bench import benchmark_derive
+
+    print(json.dumps(benchmark_derive(args.iterations), indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_selftest(args) -> int:
     from . import secp256k1 as ec
     from .kangaroo import solve
@@ -178,6 +209,20 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--pubkey", required=True, help="مفتاح عام hex (مضغوط/غير مضغوط)")
     k.add_argument("--max-steps", type=int, default=None)
     k.set_defaults(func=cmd_kangaroo)
+
+    e = sub.add_parser("estimate", help="حاسبة الجدوى: احتمال/عائد/زمن/تكلفة")
+    e.add_argument("puzzle", type=int)
+    e.add_argument("--rate", type=float, default=None, help="معدّل فعلي keys/s")
+    e.add_argument("--gpu", default=None, help="اسم كرت مرجعي بدل --rate")
+    e.add_argument("--prize", type=float, default=None, help="الجائزة بالـBTC")
+    e.add_argument("--btc-price", type=float, default=None, help="سعر BTC بالدولار")
+    e.add_argument("--gpu-price", type=float, default=None,
+                   help="سعر ساعة GPU بالدولار (لحساب EV/Cost)")
+    e.set_defaults(func=cmd_estimate)
+
+    b = sub.add_parser("bench", help="قياس معدّل المجموعة على CPU (تعليمي)")
+    b.add_argument("--iterations", type=int, default=2000)
+    b.set_defaults(func=cmd_bench)
 
     t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
     t.set_defaults(func=cmd_selftest)
