@@ -15,6 +15,7 @@
 
 from . import (  # noqa: F401
     bench,
+    demo,
     estimate,
     hash160,
     kangaroo,

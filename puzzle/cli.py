@@ -142,6 +142,21 @@ def cmd_bench(args) -> int:
     return 0
 
 
+def cmd_demo(args) -> int:
+    from .demo import run_all, stage1_real_puzzle, stage2_linear_training, stage3_kangaroo
+
+    if args.stage == 1:
+        stage1_real_puzzle(args.real)
+    elif args.stage == 2:
+        stage2_linear_training(args.linear_bits)
+    elif args.stage == 3:
+        stage3_kangaroo(args.kangaroo_bits)
+    else:
+        run_all(real=args.real, linear_bits=args.linear_bits,
+                kangaroo_bits=args.kangaroo_bits)
+    return 0
+
+
 def cmd_selftest(args) -> int:
     from . import secp256k1 as ec
     from .kangaroo import solve
@@ -223,6 +238,14 @@ def build_parser() -> argparse.ArgumentParser:
     b = sub.add_parser("bench", help="قياس معدّل المجموعة على CPU (تعليمي)")
     b.add_argument("--iterations", type=int, default=2000)
     b.set_defaults(func=cmd_bench)
+
+    dm = sub.add_parser("demo", help="عرض حيّ: كيف يُحلّ اللغز على الجهاز")
+    dm.add_argument("--stage", type=int, default=0, choices=[0, 1, 2, 3],
+                    help="0=الكل، 1=لغز حقيقي، 2=بحث خطي، 3=كنغرين")
+    dm.add_argument("--real", type=int, default=5, help="رقم اللغز الحقيقي (1-5)")
+    dm.add_argument("--linear-bits", type=int, default=20)
+    dm.add_argument("--kangaroo-bits", type=int, default=32)
+    dm.set_defaults(func=cmd_demo)
 
     t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
     t.set_defaults(func=cmd_selftest)

@@ -1,0 +1,113 @@
+"""
+عرض حيّ لطريقة الحل — «شاهد كيف يُحل اللغز على الجهاز» قبل تشغيل الكروت.
+
+هذا هو جوهر المرحلة الأولى: تفهم المنطق على CPU بنطاقات صغيرة، ثم تشغّل نفس
+المنطق على GPU بنطاقات كبيرة. أدوات GPU (BitCrack / VanitySearch / Kangaroo)
+تفعل بالضبط ما تراه هنا، لكن بمليارات المفاتيح في الثانية.
+
+يتألف العرض من ثلاث مراحل:
+  1) إعادة حلّ لغز بيتكوين حقيقي محلول (#5) من عنوانه فقط  → إثبات صحة المنطق.
+  2) لغز تدريبي أكبر بالبحث الخطي  → إحساس بالتوسّع والزمن.
+  3) نفس اللغز بكنغرين حين يكون المفتاح العام معروفاً  → الفرق O(N) مقابل O(√N).
+"""
+
+from __future__ import annotations
+
+import time
+
+from . import secp256k1 as ec
+from .hash160 import address_to_hash160
+from .kangaroo import solve as kangaroo_solve
+from .keys import derive
+from .linear_search import linear_search
+from .puzzles import KNOWN_SOLVED, puzzle_range
+from .verify import verify_key_for_address
+
+
+def _line(title: str) -> None:
+    print("\n" + "─" * 64)
+    print(f"  {title}")
+    print("─" * 64)
+
+
+def stage1_real_puzzle(number: int = 5) -> None:
+    """أعد حلّ لغز حقيقي محلول من عنوانه فقط — لإثبات أن المنطق صحيح."""
+    kp = KNOWN_SOLVED[number]
+    lo, hi = puzzle_range(number)
+    _line(f"المرحلة 1: إعادة حلّ لغز بيتكوين حقيقي #{number} من العنوان فقط")
+    print(f"  العنوان الهدف (هذا كل ما نعرفه): {kp.address_compressed}")
+    print(f"  النطاق المعلن للغز #{number}: [{lo:#x} .. {hi:#x}]  ({hi - lo + 1} مفتاح)")
+    print(f"  HASH160 الهدف = {address_to_hash160(kp.address_compressed).hex()}")
+    print("\n  نجرّب كل مفتاح في النطاق: k → المفتاح العام → HASH160 → قارن ...")
+
+    t0 = time.perf_counter()
+    res = linear_search(lo, hi, [kp.address_compressed])
+    dt = time.perf_counter() - t0
+
+    assert res.found, "لم يُعثر — خطأ في المنطق"
+    print(f"\n  ✓ وُجد المفتاح الخاص: {res.private_key:#x}  ({res.private_key})")
+    print(f"    بعد فحص {res.checked} مفتاح في {dt:.4f} ثانية")
+
+    # تحقّق مستقل (شرط النجاح في الخطة)
+    ok = verify_key_for_address(res.private_key, kp.address_compressed)
+    matches_known = res.private_key == kp.private_key
+    print(f"  ✓ تحقّق مستقل: المفتاح ينتج العنوان الهدف = {ok}")
+    print(f"  ✓ يطابق المفتاح المعلن للغز #{number} = {matches_known}")
+    print("\n  الخلاصة: نفس هذا المنطق بالضبط يُشغَّل على GPU — لكن على نطاق ضخم.")
+
+
+def stage2_linear_training(bits: int = 20) -> None:
+    """لغز تدريبي أكبر بالبحث الخطي — لتلمس التوسّع والزمن."""
+    lo, hi = puzzle_range(bits)
+    # سرّ داخل النطاق (نصنعه لنعرف الجواب، لكن البحث لا يستخدمه)
+    secret = lo + (hi - lo) * 2 // 3
+    address = derive(secret).address_compressed
+    _line(f"المرحلة 2: لغز تدريبي {bits}-bit بالبحث الخطي (المسار الأول)")
+    print(f"  النطاق: [{lo:#x} .. {hi:#x}]  ({hi - lo + 1} مفتاح محتمل)")
+    print(f"  العنوان الهدف: {address}")
+    print("  نبحث خطياً من بداية النطاق ...")
+
+    t0 = time.perf_counter()
+    res = linear_search(lo, hi, [address])
+    dt = time.perf_counter() - t0
+
+    rate = res.checked / dt if dt > 0 else 0
+    print(f"\n  ✓ وُجد: {res.private_key:#x} بعد فحص {res.checked} مفتاح")
+    print(f"    الزمن: {dt:.3f} ث  |  المعدّل: ~{rate:,.0f} مفتاح/ثانية (CPU بايثون)")
+    print(f"  ملاحظة: لو كان النطاق ضعف الحجم (لغز {bits + 1}) لتضاعف الزمن. هذا")
+    print("  سبب استحالة القوة الغاشمة على الألغاز الكبيرة دون GPU.")
+
+
+def stage3_kangaroo(bits: int = 32) -> None:
+    """نفس اللغز لكن بمفتاح عام معروف: كنغرين يحلّ بـ~√N بدل N."""
+    lo, hi = puzzle_range(bits)
+    secret = lo + (hi - lo) // 2 + 12345
+    pub_point = ec.public_key_point(secret)
+    width = hi - lo
+    _line(f"المرحلة 3: لغز {bits}-bit بكنغرين بولارد (المسار الثاني — مفتاح عام معروف)")
+    print(f"  النطاق: [{lo:#x} .. {hi:#x}]  (عرض = {width:,} = 2^{bits - 1})")
+    print(f"  المفتاح العام المعطى: {ec.encode_public_key(pub_point).hex()}")
+    print(f"  بحث خطي كان سيحتاج ~{width:,} خطوة.")
+    print(f"  كنغرين يتوقّع ~√العرض ≈ {int(width ** 0.5):,} خطوة فقط ...")
+
+    t0 = time.perf_counter()
+    res = kangaroo_solve(pub_point, lo, hi)
+    dt = time.perf_counter() - t0
+
+    assert res.found, "فشل كنغرين"
+    speedup = width / res.steps if res.steps else float("inf")
+    print(f"\n  ✓ حُلّ ECDLP: k = {res.private_key:#x}")
+    print(f"    في {res.steps:,} خطوة فقط ({dt:.3f} ث) — تسريع ~{speedup:,.0f}× مقابل الخطي")
+    print("  هذا سبب أهمية الألغاز التي كُشف مفتاحها العام: الجذر التربيعي يغيّر كل شيء.")
+
+
+def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
+    print("=" * 64)
+    print("  عرض حيّ: كيف يُحلّ لغز بيتكوين على الجهاز")
+    print("=" * 64)
+    stage1_real_puzzle(real)
+    stage2_linear_training(linear_bits)
+    stage3_kangaroo(kangaroo_bits)
+    _line("انتهى العرض")
+    print("  فهمت الآن المنطق. الخطوة التالية: تشغيل نفس المنطق على الكرتين (GPU)")
+    print("  محلياً بأدوات BitCrack/Kangaroo. راجع docs/كيف-يُحل-اللغز-خطوة-بخطوة.md")

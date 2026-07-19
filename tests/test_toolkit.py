@@ -209,6 +209,31 @@ class TestBench(unittest.TestCase):
         self.assertGreater(out["keys_per_second"], 0)
 
 
+class TestDemo(unittest.TestCase):
+    def test_stage1_recovers_real_puzzle_5(self):
+        # المرحلة 1 يجب أن تسترجع مفتاح لغز #5 الحقيقي من عنوانه
+        from puzzle.linear_search import linear_search
+        from puzzle.puzzles import KNOWN_SOLVED, puzzle_range
+
+        kp = KNOWN_SOLVED[5]
+        lo, hi = puzzle_range(5)
+        res = linear_search(lo, hi, [kp.address_compressed])
+        self.assertTrue(res.found)
+        self.assertEqual(res.private_key, kp.private_key)
+
+    def test_demo_runs_without_error(self):
+        import contextlib
+        import io
+
+        from puzzle.demo import run_all
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run_all(real=5, linear_bits=12, kangaroo_bits=22)
+        out = buf.getvalue()
+        self.assertIn("انتهى العرض", out)
+
+
 class TestVerify(unittest.TestCase):
     def test_verify_address(self):
         self.assertTrue(
