@@ -216,6 +216,50 @@ def practice(
     print("     (افتحه من Finder أو بالأمر:  cat found_keys.txt )")
 
 
+def compare_search(bits: int = 16, *, offset: int | None = None, seed: int = 1) -> None:
+    """قارن المتسلسل مقابل العشوائي على نفس اللغز: الوقت وعدد المحاولات."""
+    import time
+
+    from .keys import derive
+    from .linear_search import linear_search, random_search
+
+    lo, hi = puzzle_range(bits)
+    width = hi - lo + 1
+    if offset is None:
+        offset = width // 2
+    secret = lo + offset
+    target = derive(secret).address_compressed
+
+    print("=" * 66)
+    print(f"  مقارنة: متسلسل ضد عشوائي — لغز {bits}-bit ({width:,} احتمال)")
+    print(f"  السرّ عند موضع {offset:,} من النطاق")
+    print("=" * 66)
+
+    # متسلسل (من البداية)
+    t0 = time.perf_counter()
+    r1 = linear_search(lo, hi, [target])
+    dt1 = time.perf_counter() - t0
+    rate1 = r1.checked / dt1 if dt1 else 0
+
+    # عشوائي (سقف محاولات سخيّ = 5 أضعاف النطاق)
+    t0 = time.perf_counter()
+    r2 = random_search(lo, hi, [target], max_attempts=width * 5, seed=seed)
+    dt2 = time.perf_counter() - t0
+    rate2 = r2.checked / dt2 if dt2 else 0
+
+    print(f"\n  {'الطريقة':<12}{'وجده؟':<8}{'المحاولات':>14}{'الوقت(ث)':>12}{'محاولة/ث':>14}")
+    print("  " + "-" * 58)
+    print(f"  {'متسلسل':<14}{'نعم' if r1.found else 'لا':<10}"
+          f"{r1.checked:>12,}{dt1:>12.2f}{rate1:>14,.0f}")
+    print(f"  {'عشوائي':<14}{'نعم' if r2.found else 'لا':<10}"
+          f"{r2.checked:>12,}{dt2:>12.2f}{rate2:>14,.0f}")
+
+    print("\n  الخلاصة:")
+    print(f"   • سرعة المتسلسل لكل مفتاح أعلى (~{rate1 / rate2:.1f}× أسرع) بفضل P += G.")
+    print("   • عدد محاولات العشوائي عادةً أكبر (تكرار + لا ترتيب).")
+    print("   • احتمال الإصابة نفسه نظرياً، لكن المتسلسل أكفأ عملياً ولا يكرّر.")
+
+
 def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
     print("=" * 64)
     print("  عرض حيّ: كيف يُحلّ لغز بيتكوين على الجهاز")

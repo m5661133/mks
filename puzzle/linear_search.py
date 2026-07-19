@@ -44,6 +44,36 @@ def _targets_as_bytes(targets) -> set[bytes]:
     return out
 
 
+def random_search(
+    start: int,
+    end: int,
+    targets: Iterable,
+    *,
+    max_attempts: int,
+    seed: int | None = None,
+    compressed: bool = True,
+) -> SearchResult:
+    """
+    بحث عشوائي: يسحب مفاتيح عشوائية من المجال حتى المطابقة أو نفاد المحاولات.
+
+    مهم: العشوائي *لا يستطيع* استخدام حيلة P += G، فيحسب ضرباً عددياً كاملاً في
+    كل محاولة → أبطأ لكل مفتاح من المتسلسل. وباحتمال التكرار (مع الإرجاع) يكون
+    متوسط عدد المحاولات لإصابة مفتاح واحد ≈ حجم النطاق (أسوأ من نصفه للمتسلسل).
+    """
+    import random as _random
+
+    rng = _random.Random(seed)
+    target_set = _targets_as_bytes(targets)
+    checked = 0
+    for _ in range(max_attempts):
+        k = rng.randint(start, end)
+        pub = ec.encode_public_key(ec.scalar_mult(k, ec.G), compressed=compressed)
+        checked += 1
+        if hash160(pub) in target_set:
+            return SearchResult(found=True, private_key=k, checked=checked)
+    return SearchResult(found=False, checked=checked)
+
+
 def linear_search(
     start: int,
     end: int,

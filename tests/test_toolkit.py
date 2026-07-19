@@ -136,6 +136,29 @@ class TestLinearSearch(unittest.TestCase):
         self.assertFalse(res.found)
 
 
+class TestRandomSearch(unittest.TestCase):
+    def test_random_finds_key(self):
+        from puzzle.keys import derive
+        from puzzle.linear_search import random_search
+        from puzzle.puzzles import puzzle_range
+
+        lo, hi = puzzle_range(12)  # نطاق صغير حتى يجده بسرعة
+        secret = lo + 100
+        target = derive(secret).address_compressed
+        res = random_search(lo, hi, [target], max_attempts=(hi - lo + 1) * 20, seed=7)
+        self.assertTrue(res.found)
+        self.assertEqual(res.private_key, secret)
+
+    def test_random_gives_up(self):
+        from puzzle.linear_search import random_search
+
+        # هدف غير موجود في المجال ⇒ يستسلم بعد نفاد المحاولات
+        res = random_search(2, 100, ["1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH"],
+                            max_attempts=50, seed=1)
+        self.assertFalse(res.found)
+        self.assertEqual(res.checked, 50)
+
+
 class TestKangaroo(unittest.TestCase):
     def test_solves_small_interval(self):
         a, b = puzzle_range(20)

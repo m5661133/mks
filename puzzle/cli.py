@@ -172,6 +172,13 @@ def cmd_practice(args) -> int:
     return 0
 
 
+def cmd_compare(args) -> int:
+    from .demo import compare_search
+
+    compare_search(args.bits, offset=args.offset, seed=args.seed)
+    return 0
+
+
 def cmd_plan(args) -> int:
     from .rangemanager import plan_puzzle
 
@@ -286,6 +293,12 @@ def build_parser() -> argparse.ArgumentParser:
                     help="موضع السرّ داخل النطاق (افتراضي ~300k = ثوانٍ)")
     pr.add_argument("--out", default="found_keys.txt", help="ملف حفظ المفتاح")
     pr.set_defaults(func=cmd_practice)
+
+    cmp = sub.add_parser("compare", help="قارن البحث المتسلسل بالعشوائي (الوقت والمحاولات)")
+    cmp.add_argument("--bits", type=int, default=16)
+    cmp.add_argument("--offset", type=int, default=None)
+    cmp.add_argument("--seed", type=int, default=1)
+    cmp.set_defaults(func=cmd_compare)
 
     pl = sub.add_parser("plan", help="وزّع لغزاً على عدة أجهزة دون تكرار")
     pl.add_argument("puzzle", type=int)
