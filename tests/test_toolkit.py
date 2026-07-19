@@ -1,0 +1,178 @@
+"""
+اختبارات مجموعة الأدوات. تُشغّل بـ:  python -m pytest -q   أو   python -m unittest
+تعمل بلا أي تبعيات خارجية.
+"""
+
+import unittest
+
+from puzzle import secp256k1 as ec
+from puzzle.hash160 import (
+    address_to_hash160,
+    base58check_decode,
+    base58check_encode,
+    hash160,
+    hash160_to_address,
+)
+from puzzle.kangaroo import solve
+from puzzle.keys import derive, private_key_to_wif
+from puzzle.linear_search import linear_search
+from puzzle.puzzles import KNOWN_SOLVED, puzzle_range, search_space
+from puzzle.verify import (
+    verify_key_for_address,
+    verify_key_for_hash160,
+    verify_key_for_public_key,
+)
+
+
+class TestCurve(unittest.TestCase):
+    def test_generator_on_curve(self):
+        self.assertTrue(ec.is_on_curve(ec.G))
+
+    def test_scalar_mult_matches_addition(self):
+        p2 = ec.point_add(ec.G, ec.G)
+        self.assertEqual(ec.scalar_mult(2, ec.G), p2)
+        self.assertEqual(ec.scalar_mult(3, ec.G), ec.point_add(p2, ec.G))
+
+    def test_order_gives_infinity(self):
+        # N·G = نقطة اللانهاية
+        self.assertIsNone(ec.scalar_mult(ec.N, ec.G))
+
+    def test_encode_decode_roundtrip(self):
+        for k in (1, 2, 12345, ec.N - 1):
+            pt = ec.public_key_point(k)
+            for comp in (True, False):
+                enc = ec.encode_public_key(pt, compressed=comp)
+                self.assertEqual(ec.decode_public_key(enc), pt)
+
+    def test_point_negate(self):
+        neg = ec.point_negate(ec.G)
+        self.assertIsNone(ec.point_add(ec.G, neg))
+
+
+class TestHashing(unittest.TestCase):
+    def test_hash160_length(self):
+        self.assertEqual(len(hash160(b"hello")), 20)
+
+    def test_ripemd160_known_vector(self):
+        # RIPEMD160("") = 9c1185a5c5e9fc54612808977ee8f548b2258d31
+        from puzzle.hash160 import _ripemd160
+
+        self.assertEqual(
+            _ripemd160(b"").hex(), "9c1185a5c5e9fc54612808977ee8f548b2258d31"
+        )
+
+    def test_base58check_roundtrip(self):
+        payload = bytes(range(20))
+        s = base58check_encode(payload, version=0x00)
+        version, back = base58check_decode(s)
+        self.assertEqual(version, 0x00)
+        self.assertEqual(back, payload)
+
+    def test_address_hash160_roundtrip(self):
+        h = hash160(b"anything at all")
+        addr = hash160_to_address(h)
+        self.assertEqual(address_to_hash160(addr), h)
+
+    def test_bad_checksum_raises(self):
+        good = base58check_encode(bytes(20))
+        bad = good[:-1] + ("A" if good[-1] != "A" else "B")
+        with self.assertRaises(ValueError):
+            base58check_decode(bad)
+
+
+class TestKnownPuzzles(unittest.TestCase):
+    def test_known_addresses_match_derivation(self):
+        for n, kp in KNOWN_SOLVED.items():
+            idt = derive(kp.private_key)
+            self.assertEqual(idt.address_compressed, kp.address_compressed, f"#{n}")
+
+    def test_known_keys_in_range(self):
+        for n, kp in KNOWN_SOLVED.items():
+            lo, hi = puzzle_range(n)
+            self.assertTrue(lo <= kp.private_key <= hi, f"#{n}")
+
+    def test_puzzle_1_documented_address(self):
+        self.assertEqual(
+            derive(1).address_compressed, "1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH"
+        )
+
+    def test_search_space(self):
+        self.assertEqual(search_space(71), 1 << 70)
+        self.assertEqual(puzzle_range(71), (1 << 70, (1 << 71) - 1))
+
+
+class TestWIF(unittest.TestCase):
+    def test_wif_known_vector(self):
+        # المفتاح الخاص = 1، WIF المضغوط معروف علناً
+        self.assertEqual(
+            private_key_to_wif(1, compressed=True),
+            "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn",
+        )
+        self.assertEqual(
+            private_key_to_wif(1, compressed=False),
+            "5HpHagT65TZzG1PH3CSu63k8DbpvD8s5ip4nEB3kEsreAnchuDf",
+        )
+
+
+class TestLinearSearch(unittest.TestCase):
+    def test_finds_key_by_address(self):
+        secret = puzzle_range(16)[0] + 777
+        target = derive(secret).address_compressed
+        res = linear_search(secret - 200, secret + 200, [target])
+        self.assertTrue(res.found)
+        self.assertEqual(res.private_key, secret)
+
+    def test_finds_key_by_hash160(self):
+        secret = 999_983
+        h160 = derive(secret).hash160_compressed
+        res = linear_search(secret - 50, secret + 50, [h160.hex()])
+        self.assertTrue(res.found)
+        self.assertEqual(res.private_key, secret)
+
+    def test_not_found_returns_false(self):
+        secret = 500_000
+        target = derive(secret).address_compressed
+        res = linear_search(secret + 10, secret + 60, [target])
+        self.assertFalse(res.found)
+
+
+class TestKangaroo(unittest.TestCase):
+    def test_solves_small_interval(self):
+        a, b = puzzle_range(20)
+        secret = a + 54321
+        pub = ec.public_key_point(secret)
+        res = solve(pub, a, b)
+        self.assertTrue(res.found)
+        self.assertEqual(res.private_key, secret)
+
+    def test_solves_edge_of_interval(self):
+        a, b = puzzle_range(18)
+        for secret in (a, b, a + (b - a) // 2):
+            pub = ec.public_key_point(secret)
+            res = solve(pub, a, b)
+            self.assertTrue(res.found, f"failed for {secret:x}")
+            self.assertEqual(res.private_key, secret)
+
+
+class TestVerify(unittest.TestCase):
+    def test_verify_address(self):
+        self.assertTrue(
+            verify_key_for_address(3, "1CUNEBjYrCn2y1SdiUMohaKUi4wpP326Lb")
+        )
+        self.assertFalse(
+            verify_key_for_address(4, "1CUNEBjYrCn2y1SdiUMohaKUi4wpP326Lb")
+        )
+
+    def test_verify_hash160(self):
+        h = derive(12345).hash160_compressed
+        self.assertTrue(verify_key_for_hash160(12345, h))
+        self.assertFalse(verify_key_for_hash160(12346, h))
+
+    def test_verify_public_key(self):
+        pub = derive(777).public_key_compressed
+        self.assertTrue(verify_key_for_public_key(777, pub))
+        self.assertFalse(verify_key_for_public_key(778, pub))
+
+
+if __name__ == "__main__":
+    unittest.main()

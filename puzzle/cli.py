@@ -1,0 +1,195 @@
+"""
+واجهة سطر أوامر لمجموعة أدوات ألغاز بيتكوين.
+
+أمثلة:
+    python -m puzzle.cli derive 1
+    python -m puzzle.cli derive 0x21 --wif
+    python -m puzzle.cli info 71
+    python -m puzzle.cli verify 3 --address 1CUNEBjYrCn2y1SdiUMohaKUi4wpP326Lb
+    python -m puzzle.cli search --start 1 --end 100000 \
+        --address 1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH
+    python -m puzzle.cli kangaroo --a 1048576 --b 2097151 --pubkey 03...
+    python -m puzzle.cli selftest
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+
+def _parse_int(s: str) -> int:
+    return int(s, 0)  # يدعم 0x... و العشري
+
+
+def cmd_derive(args) -> int:
+    from .keys import derive, private_key_to_wif
+
+    k = _parse_int(args.key)
+    idt = derive(k)
+    out = idt.as_dict()
+    if args.wif:
+        out["wif_compressed"] = private_key_to_wif(k, compressed=True)
+        out["wif_uncompressed"] = private_key_to_wif(k, compressed=False)
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_info(args) -> int:
+    from .puzzles import KNOWN_SOLVED, describe
+
+    d = describe(args.n)
+    if args.n in KNOWN_SOLVED:
+        kp = KNOWN_SOLVED[args.n]
+        d["solved"] = True
+        d["known_private_key_hex"] = f"{kp.private_key:x}"
+        d["address_compressed"] = kp.address_compressed
+    print(json.dumps(d, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_verify(args) -> int:
+    from .verify import independent_report
+
+    k = _parse_int(args.key)
+    report = independent_report(k, args.address)
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    ok = report.get("matches_target")
+    if args.address is not None and not ok:
+        return 1
+    return 0
+
+
+def cmd_search(args) -> int:
+    from .linear_search import linear_search
+
+    targets = []
+    if args.address:
+        targets.append(args.address)
+    if args.hash160:
+        targets.append(args.hash160)
+    if not targets:
+        print("حدد --address أو --hash160", file=sys.stderr)
+        return 2
+
+    def progress(k, checked):
+        print(f"... فحص {checked} مفتاح، عند {k:x}", file=sys.stderr)
+
+    res = linear_search(
+        _parse_int(args.start),
+        _parse_int(args.end),
+        targets,
+        compressed=not args.uncompressed,
+        progress_every=args.progress_every,
+        on_progress=progress if args.progress_every else None,
+    )
+    if res.found:
+        print(json.dumps(
+            {"found": True, "private_key_hex": f"{res.private_key:x}",
+             "private_key_int": res.private_key, "checked": res.checked},
+            indent=2, ensure_ascii=False))
+        return 0
+    print(json.dumps({"found": False, "checked": res.checked}, ensure_ascii=False))
+    return 1
+
+
+def cmd_kangaroo(args) -> int:
+    from . import secp256k1 as ec
+    from .kangaroo import solve
+
+    pub = ec.decode_public_key(bytes.fromhex(args.pubkey))
+    res = solve(pub, _parse_int(args.a), _parse_int(args.b),
+                max_steps=args.max_steps)
+    if res.found:
+        print(json.dumps(
+            {"found": True, "private_key_hex": f"{res.private_key:x}",
+             "private_key_int": res.private_key, "steps": res.steps},
+            indent=2, ensure_ascii=False))
+        return 0
+    print(json.dumps({"found": False, "steps": res.steps}, ensure_ascii=False))
+    return 1
+
+
+def cmd_selftest(args) -> int:
+    from . import secp256k1 as ec
+    from .kangaroo import solve
+    from .keys import derive
+    from .linear_search import linear_search
+    from .puzzles import KNOWN_SOLVED, puzzle_range
+
+    print("1) التحقق من ألغاز محلولة معروفة ...")
+    for n, kp in KNOWN_SOLVED.items():
+        idt = derive(kp.private_key)
+        assert idt.address_compressed == kp.address_compressed, f"لغز {n} فشل"
+        print(f"   ✓ لغز #{n}: {kp.address_compressed}")
+
+    print("2) بحث خطي داخل نطاق لغز #20 ...")
+    lo, hi = puzzle_range(20)
+    # اختر مفتاحاً معلوماً داخل النطاق وأثبت أن البحث يجده
+    secret = lo + 12345
+    target = derive(secret).address_compressed
+    res = linear_search(secret - 500, secret + 500, [target])
+    assert res.found and res.private_key == secret, "فشل البحث الخطي"
+    print(f"   ✓ وجد المفتاح {secret:x} بعد فحص {res.checked}")
+
+    print("3) كنغرين بولارد على نطاق صغير (المفتاح العام معروف) ...")
+    a, b = puzzle_range(24)
+    secret = a + (b - a) // 3
+    pub = ec.public_key_point(secret)
+    res = solve(pub, a, b)
+    assert res.found and res.private_key == secret, "فشل كنغرين"
+    print(f"   ✓ حل ECDLP: k={secret:x} في {res.steps} خطوة")
+
+    print("\nكل الاختبارات نجحت ✓")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="puzzle", description="أدوات ألغاز بيتكوين التعليمية")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("derive", help="اشتق العنوان من مفتاح خاص")
+    d.add_argument("key", help="المفتاح الخاص (عشري أو 0x...)")
+    d.add_argument("--wif", action="store_true", help="أضف ترميز WIF")
+    d.set_defaults(func=cmd_derive)
+
+    i = sub.add_parser("info", help="معلومات لغز رقم n")
+    i.add_argument("n", type=int)
+    i.set_defaults(func=cmd_info)
+
+    v = sub.add_parser("verify", help="تحقق مستقل من مفتاح")
+    v.add_argument("key")
+    v.add_argument("--address", default=None)
+    v.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("search", help="بحث خطي في نطاق")
+    s.add_argument("--start", required=True)
+    s.add_argument("--end", required=True)
+    s.add_argument("--address", default=None)
+    s.add_argument("--hash160", default=None)
+    s.add_argument("--uncompressed", action="store_true")
+    s.add_argument("--progress-every", type=int, default=0)
+    s.set_defaults(func=cmd_search)
+
+    k = sub.add_parser("kangaroo", help="حل ECDLP في نطاق (مفتاح عام معروف)")
+    k.add_argument("--a", required=True)
+    k.add_argument("--b", required=True)
+    k.add_argument("--pubkey", required=True, help="مفتاح عام hex (مضغوط/غير مضغوط)")
+    k.add_argument("--max-steps", type=int, default=None)
+    k.set_defaults(func=cmd_kangaroo)
+
+    t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
+    t.set_defaults(func=cmd_selftest)
+
+    return p
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
