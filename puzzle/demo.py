@@ -107,13 +107,16 @@ def walk_puzzle(number: int) -> None:
     مثالي للتعلّم بالتسلّق: ابدأ #1 ثم #2 ثم #3 ...
     """
     from .hash160 import _ripemd160, hash160_to_address, sha256
+    from .keys import derive
+    from .puzzles import KNOWN_KEYS
 
-    if number not in KNOWN_SOLVED:
-        raise ValueError("هذا الدرس للألغاز الصغيرة المحلولة فقط (1..5)")
+    if number not in KNOWN_KEYS:
+        raise ValueError("هذا الدرس للألغاز الصغيرة المحلولة فقط (1..20)")
 
-    kp = KNOWN_SOLVED[number]
+    announced_key = KNOWN_KEYS[number]
     lo, hi = puzzle_range(number)
-    target = kp.address_compressed
+    # العنوان الهدف هو العنوان الحقيقي للّغز (نشتقّه من مفتاحه المعلن)
+    target = derive(announced_key).address_compressed
 
     print("=" * 66)
     print(f"  حلّ اللغز #{number} — خطوة بخطوة")
@@ -124,11 +127,11 @@ def walk_puzzle(number: int) -> None:
           f"  ⇒  {hi - lo + 1} مفتاح محتمل")
     print(f"    HASH160 الهدف: {address_to_hash160(target).hex()}")
 
-    print(f"\n[البحث]  نجرّب مفاتيح النطاق حتى نطابق الهدف ...")
+    print(f"\n[البحث]  نجرّب مفاتيح النطاق واحداً واحداً حتى نطابق الهدف ...")
     res = linear_search(lo, hi, [target])
     assert res.found
     k = res.private_key
-    print(f"    ✓ المفتاح المطابق: k = {k} ({k:#x}) بعد فحص {res.checked}")
+    print(f"    ✓ المفتاح المطابق: k = {k} ({k:#x}) بعد فحص {res.checked} مفتاح")
 
     print(f"\n[السلسلة الكاملة للمفتاح {k}]")
     P = ec.scalar_mult(k, ec.G)
@@ -144,10 +147,12 @@ def walk_puzzle(number: int) -> None:
     print(f"  5) Base58Check ⇒ العنوان = {addr}")
 
     print(f"\n[التحقّق]  الناتج == الهدف ؟ {addr == target}")
-    print(f"           يطابق المفتاح المعلن ؟ {k == kp.private_key}")
     print(f"\n✅ حُلّ اللغز #{number}. المفتاح الخاص = {k} ({k:#x})")
-    if number < 5:
+    print(f"    يطابق المفتاح المعلن في الجداول العامة ؟ {k == announced_key}")
+    if number < 20:
         print(f"   التالي: python -m puzzle.cli lesson {number + 1}")
+    else:
+        print("   بعد #20 يصبح النطاق كبيراً جداً على CPU — هنا يبدأ دور GPU.")
 
 
 def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
