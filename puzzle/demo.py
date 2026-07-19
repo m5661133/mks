@@ -155,6 +155,67 @@ def walk_puzzle(number: int) -> None:
         print("   بعد #20 يصبح النطاق كبيراً جداً على CPU — هنا يبدأ دور GPU.")
 
 
+def practice(
+    bits: int = 25,
+    *,
+    progress_every: int = 20000,
+    offset: int | None = None,
+    out_file: str = "found_keys.txt",
+) -> None:
+    """
+    تمرين «محسوس» بحجم لغز معيّن: تشاهد المحاولات تمرّ حيّة، ثم يُحفظ المفتاح.
+
+    ملاحظة: هذا لغز تدريبي بنفس *حجم* اللغز الحقيقي (نصنع سرّاً داخل النطاق
+    ونعيد إيجاده)، لتفهم الآلية دون انتظار مسح كامل. اللغز الحقيقي #{bits}
+    يتطلب عنوانه الحقيقي ومسحاً قد يطول.
+    """
+    import os
+    import time
+
+    from .keys import derive
+    from .verify import verify_key_for_address
+
+    lo, hi = puzzle_range(bits)
+    width = hi - lo + 1
+    if offset is None:
+        offset = min(width - 1, 300000)  # يجد بعد ثوانٍ قليلة للعرض
+    secret = lo + offset
+    address = derive(secret).address_compressed
+
+    print("=" * 66)
+    print(f"  تمرين محسوس بحجم لغز {bits}-bit — شاهد المحاولات حيّة")
+    print("=" * 66)
+    print(f"  النطاق: [{lo:#x} .. {hi:#x}]  ({width:,} مفتاح محتمل)")
+    print(f"  العنوان الهدف: {address}")
+    print(f"  نبدأ التجربة من أول النطاق ... (نطبع كل {progress_every:,} محاولة)\n")
+
+    def cb(k, checked):
+        a = derive(k).address_compressed
+        print(f"  ⏳ {checked:>10,} محاولة | آخر مفتاح: {k:#x} → {a}  (لا يطابق)")
+
+    t0 = time.perf_counter()
+    res = linear_search(lo, hi, [address], progress_every=progress_every, on_progress=cb)
+    dt = time.perf_counter() - t0
+    assert res.found
+
+    print(f"\n  🎯 تطابق! المفتاح الخاص = {res.private_key}  ({res.private_key:#x})")
+    print(f"     بعد {res.checked:,} محاولة في {dt:.1f} ثانية"
+          f"  (~{res.checked / dt:,.0f} محاولة/ث)")
+
+    ok = verify_key_for_address(res.private_key, address)
+    print(f"  ✅ تحقّق مستقل: المفتاح ينتج العنوان الهدف = {ok}")
+
+    # حفظ المفتاح في ملف — هنا «يُخزَّن الرقم»
+    path = os.path.abspath(out_file)
+    with open(out_file, "a", encoding="utf-8") as f:
+        f.write(
+            f"تمرين {bits}-bit | key_dec={res.private_key} | "
+            f"key_hex={res.private_key:#x} | address={address} | verified={ok}\n"
+        )
+    print(f"\n  💾 خُزّن المفتاح في الملف:\n     {path}")
+    print("     (افتحه من Finder أو بالأمر:  cat found_keys.txt )")
+
+
 def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
     print("=" * 64)
     print("  عرض حيّ: كيف يُحلّ لغز بيتكوين على الجهاز")

@@ -164,6 +164,14 @@ def cmd_lesson(args) -> int:
     return 0
 
 
+def cmd_practice(args) -> int:
+    from .demo import practice
+
+    practice(args.bits, progress_every=args.progress_every,
+             offset=args.offset, out_file=args.out)
+    return 0
+
+
 def cmd_selftest(args) -> int:
     from . import secp256k1 as ec
     from .kangaroo import solve
@@ -254,9 +262,18 @@ def build_parser() -> argparse.ArgumentParser:
     dm.add_argument("--kangaroo-bits", type=int, default=32)
     dm.set_defaults(func=cmd_demo)
 
-    ls = sub.add_parser("lesson", help="درس: حلّ لغز صغير خطوة بخطوة (1..5)")
-    ls.add_argument("number", type=int, help="رقم اللغز (1 إلى 5)")
+    ls = sub.add_parser("lesson", help="درس: حلّ لغز صغير خطوة بخطوة (1..20)")
+    ls.add_argument("number", type=int, help="رقم اللغز (1 إلى 20)")
     ls.set_defaults(func=cmd_lesson)
+
+    pr = sub.add_parser("practice", help="تمرين محسوس: شاهد المحاولات حيّة واحفظ المفتاح")
+    pr.add_argument("--bits", type=int, default=25, help="حجم اللغز بالبت")
+    pr.add_argument("--progress-every", type=int, default=20000,
+                    help="اطبع سطراً كل كم محاولة")
+    pr.add_argument("--offset", type=int, default=None,
+                    help="موضع السرّ داخل النطاق (افتراضي ~300k = ثوانٍ)")
+    pr.add_argument("--out", default="found_keys.txt", help="ملف حفظ المفتاح")
+    pr.set_defaults(func=cmd_practice)
 
     t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
     t.set_defaults(func=cmd_selftest)
