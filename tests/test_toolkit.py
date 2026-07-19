@@ -247,6 +247,58 @@ class TestDemo(unittest.TestCase):
         self.assertIn("انتهى العرض", out)
 
 
+class TestRangeManager(unittest.TestCase):
+    def test_split_covers_without_overlap(self):
+        from puzzle.rangemanager import split_range
+
+        lo, hi = 100, 1000
+        for parts in (1, 2, 3, 7, 13, 100):
+            chunks = split_range(lo, hi, parts)
+            # تغطية كاملة بلا فجوات ولا تداخل
+            self.assertEqual(chunks[0].start, lo)
+            self.assertEqual(chunks[-1].end, hi)
+            for a, b in zip(chunks, chunks[1:]):
+                self.assertEqual(b.start, a.end + 1)  # متلاصقة، لا تداخل
+            self.assertEqual(sum(c.size for c in chunks), hi - lo + 1)
+
+    def test_assign_disjoint(self):
+        from puzzle.rangemanager import assign
+
+        lo, hi, w = 1, 10_000, 4
+        seen = set()
+        for i in range(w):
+            c = assign(lo, hi, i, w)
+            rng = set(range(c.start, c.end + 1))
+            self.assertFalse(seen & rng, "تداخل بين الأجهزة!")
+            seen |= rng
+        self.assertEqual(len(seen), hi - lo + 1)  # غطّت الكل
+
+    def test_plan_puzzle(self):
+        from puzzle.rangemanager import plan_puzzle
+        from puzzle.puzzles import puzzle_range
+
+        lo, hi = puzzle_range(30)
+        chunks = plan_puzzle(30, 3)
+        self.assertEqual(sum(c.size for c in chunks), hi - lo + 1)
+
+    def test_ledger_resume(self):
+        import tempfile
+
+        from puzzle.rangemanager import Ledger
+
+        with tempfile.TemporaryDirectory() as d:
+            path = f"{d}/ledger.json"
+            led = Ledger.create(path, 0, 999, chunk_size=100)
+            self.assertEqual(led.status()["chunks_total"], 10)
+            c1 = led.next_pending("gpu0")
+            led.complete(c1.index)
+            # أعد التحميل (محاكاة انقطاع) — يجب أن تبقى الحالة محفوظة
+            led2 = Ledger.load(path)
+            self.assertEqual(led2.status()["chunks_done"], 1)
+            c2 = led2.next_pending("gpu0")
+            self.assertNotEqual(c1.index, c2.index)  # لا يعيد نفس القطعة
+
+
 class TestVerify(unittest.TestCase):
     def test_verify_address(self):
         self.assertTrue(

@@ -172,6 +172,18 @@ def cmd_practice(args) -> int:
     return 0
 
 
+def cmd_plan(args) -> int:
+    from .rangemanager import plan_puzzle
+
+    chunks = plan_puzzle(args.puzzle, args.workers)
+    print(f"توزيع اللغز #{args.puzzle} على {args.workers} جهاز (بلا تداخل):\n")
+    for c in chunks:
+        print(f"  جهاز {c.index}:  [{c.start:#x} .. {c.end:#x}]  = {c.size:,} مفتاح")
+    total = sum(c.size for c in chunks)
+    print(f"\n  المجموع = {total:,} مفتاح  (يغطّي النطاق كاملاً، لا تكرار)")
+    return 0
+
+
 def cmd_selftest(args) -> int:
     from . import secp256k1 as ec
     from .kangaroo import solve
@@ -274,6 +286,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="موضع السرّ داخل النطاق (افتراضي ~300k = ثوانٍ)")
     pr.add_argument("--out", default="found_keys.txt", help="ملف حفظ المفتاح")
     pr.set_defaults(func=cmd_practice)
+
+    pl = sub.add_parser("plan", help="وزّع لغزاً على عدة أجهزة دون تكرار")
+    pl.add_argument("puzzle", type=int)
+    pl.add_argument("--workers", type=int, required=True, help="عدد الأجهزة")
+    pl.set_defaults(func=cmd_plan)
 
     t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
     t.set_defaults(func=cmd_selftest)
