@@ -157,6 +157,13 @@ def cmd_demo(args) -> int:
     return 0
 
 
+def cmd_lesson(args) -> int:
+    from .demo import walk_puzzle
+
+    walk_puzzle(args.number)
+    return 0
+
+
 def cmd_selftest(args) -> int:
     from . import secp256k1 as ec
     from .kangaroo import solve
@@ -246,6 +253,10 @@ def build_parser() -> argparse.ArgumentParser:
     dm.add_argument("--linear-bits", type=int, default=20)
     dm.add_argument("--kangaroo-bits", type=int, default=32)
     dm.set_defaults(func=cmd_demo)
+
+    ls = sub.add_parser("lesson", help="درس: حلّ لغز صغير خطوة بخطوة (1..5)")
+    ls.add_argument("number", type=int, help="رقم اللغز (1 إلى 5)")
+    ls.set_defaults(func=cmd_lesson)
 
     t = sub.add_parser("selftest", help="اختبار ذاتي شامل")
     t.set_defaults(func=cmd_selftest)

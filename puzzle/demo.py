@@ -101,6 +101,55 @@ def stage3_kangaroo(bits: int = 32) -> None:
     print("  هذا سبب أهمية الألغاز التي كُشف مفتاحها العام: الجذر التربيعي يغيّر كل شيء.")
 
 
+def walk_puzzle(number: int) -> None:
+    """
+    درس مفصّل: حلّ لغز محلول صغير (1..5) وكشف كل قيمة وسيطة في السلسلة.
+    مثالي للتعلّم بالتسلّق: ابدأ #1 ثم #2 ثم #3 ...
+    """
+    from .hash160 import _ripemd160, hash160_to_address, sha256
+
+    if number not in KNOWN_SOLVED:
+        raise ValueError("هذا الدرس للألغاز الصغيرة المحلولة فقط (1..5)")
+
+    kp = KNOWN_SOLVED[number]
+    lo, hi = puzzle_range(number)
+    target = kp.address_compressed
+
+    print("=" * 66)
+    print(f"  حلّ اللغز #{number} — خطوة بخطوة")
+    print("=" * 66)
+    print(f"\n[معطى اللغز]  كل ما نعرفه هو العنوان الهدف:")
+    print(f"    {target}")
+    print(f"    النطاق: [2^{number - 1} .. 2^{number}-1] = [{lo} .. {hi}]"
+          f"  ⇒  {hi - lo + 1} مفتاح محتمل")
+    print(f"    HASH160 الهدف: {address_to_hash160(target).hex()}")
+
+    print(f"\n[البحث]  نجرّب مفاتيح النطاق حتى نطابق الهدف ...")
+    res = linear_search(lo, hi, [target])
+    assert res.found
+    k = res.private_key
+    print(f"    ✓ المفتاح المطابق: k = {k} ({k:#x}) بعد فحص {res.checked}")
+
+    print(f"\n[السلسلة الكاملة للمفتاح {k}]")
+    P = ec.scalar_mult(k, ec.G)
+    print(f"  1) P = k·G   P.x = {P[0]:#066x}")
+    print(f"               P.y = {P[1]:#066x}")
+    pub = ec.encode_public_key(P, compressed=True)
+    print(f"  2) المفتاح العام المضغوط = {pub.hex()}")
+    s = sha256(pub)
+    print(f"  3) SHA-256               = {s.hex()}")
+    h = _ripemd160(s)
+    print(f"  4) RIPEMD-160 (HASH160)  = {h.hex()}")
+    addr = hash160_to_address(h)
+    print(f"  5) Base58Check ⇒ العنوان = {addr}")
+
+    print(f"\n[التحقّق]  الناتج == الهدف ؟ {addr == target}")
+    print(f"           يطابق المفتاح المعلن ؟ {k == kp.private_key}")
+    print(f"\n✅ حُلّ اللغز #{number}. المفتاح الخاص = {k} ({k:#x})")
+    if number < 5:
+        print(f"   التالي: python -m puzzle.cli lesson {number + 1}")
+
+
 def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
     print("=" * 64)
     print("  عرض حيّ: كيف يُحلّ لغز بيتكوين على الجهاز")

@@ -221,6 +221,19 @@ class TestDemo(unittest.TestCase):
         self.assertTrue(res.found)
         self.assertEqual(res.private_key, kp.private_key)
 
+    def test_lesson_walk_all_known(self):
+        import contextlib
+        import io
+
+        from puzzle.demo import walk_puzzle
+        from puzzle.puzzles import KNOWN_SOLVED
+
+        for n in KNOWN_SOLVED:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                walk_puzzle(n)
+            self.assertIn(f"حُلّ اللغز #{n}", buf.getvalue())
+
     def test_demo_runs_without_error(self):
         import contextlib
         import io
