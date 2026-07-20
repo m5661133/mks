@@ -322,6 +322,31 @@ class TestRangeManager(unittest.TestCase):
             self.assertNotEqual(c1.index, c2.index)  # لا يعيد نفس القطعة
 
 
+class TestCreateSolve(unittest.TestCase):
+    def test_create_then_solve(self):
+        import contextlib
+        import io
+        import os
+        import tempfile
+
+        from puzzle.demo import create_puzzle, solve_challenge
+
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "p.txt")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                create_puzzle(16, seed=123, out=out)
+            # اقرأ العنوان المنشور من الملف
+            data = dict(line.strip().split("=", 1)
+                        for line in open(out, encoding="utf-8"))
+            self.assertIn("address", data)
+            self.assertEqual(int(data["bits"]), 16)
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                solve_challenge(data["address"], 16)
+            self.assertIn("يساوي الهدف ؟ True", buf2.getvalue())
+
+
 class TestVerify(unittest.TestCase):
     def test_verify_address(self):
         self.assertTrue(

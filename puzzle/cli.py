@@ -172,6 +172,20 @@ def cmd_practice(args) -> int:
     return 0
 
 
+def cmd_create(args) -> int:
+    from .demo import create_puzzle
+
+    create_puzzle(args.bits, seed=args.seed, out=args.out)
+    return 0
+
+
+def cmd_solve(args) -> int:
+    from .demo import solve_challenge
+
+    solve_challenge(args.address, args.bits, progress_every=args.progress_every)
+    return 0
+
+
 def cmd_compare(args) -> int:
     from .demo import compare_search
 
@@ -293,6 +307,18 @@ def build_parser() -> argparse.ArgumentParser:
                     help="موضع السرّ داخل النطاق (افتراضي ~300k = ثوانٍ)")
     pr.add_argument("--out", default="found_keys.txt", help="ملف حفظ المفتاح")
     pr.set_defaults(func=cmd_practice)
+
+    cr = sub.add_parser("create", help="اصنع مسابقتك الخاصة (دور الصانع)")
+    cr.add_argument("--bits", type=int, default=24, help="حجم اللغز بالبت")
+    cr.add_argument("--seed", type=int, default=None, help="بذرة (اختياري)")
+    cr.add_argument("--out", default="my_puzzle.txt", help="ملف حفظ المسابقة")
+    cr.set_defaults(func=cmd_create)
+
+    sv = sub.add_parser("solve", help="حُلّ مسابقة من عنوانها (دور الحلّال)")
+    sv.add_argument("--address", required=True)
+    sv.add_argument("--bits", type=int, required=True)
+    sv.add_argument("--progress-every", type=int, default=50000)
+    sv.set_defaults(func=cmd_solve)
 
     cmp = sub.add_parser("compare", help="قارن البحث المتسلسل بالعشوائي (الوقت والمحاولات)")
     cmp.add_argument("--bits", type=int, default=16)

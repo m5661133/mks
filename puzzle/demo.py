@@ -260,6 +260,77 @@ def compare_search(bits: int = 16, *, offset: int | None = None, seed: int = 1) 
     print("   • احتمال الإصابة نفسه نظرياً، لكن المتسلسل أكفأ عملياً ولا يكرّر.")
 
 
+def create_puzzle(bits: int = 24, *, seed: int | None = None,
+                  out: str = "my_puzzle.txt") -> None:
+    """
+    اصنع «مسابقتك» الخاصة: مفتاح سرّي داخل مدى صغير، وانشر العنوان فقط.
+    تلعب هنا دور *صانع* اللغز (مثل مؤلف تحدّي بيتكوين).
+    """
+    import os
+    import random as _random
+
+    from .keys import derive, private_key_to_wif
+    from .puzzles import puzzle_range
+
+    rng = _random.Random(seed)
+    lo, hi = puzzle_range(bits)
+    secret = rng.randint(lo, hi)  # الرقم السرّي داخل المدى الصغير
+    idt = derive(secret)
+
+    print("=" * 66)
+    print(f"  🧩 صنعتَ مسابقة بحجم {bits}-bit")
+    print("=" * 66)
+    print("\n  ✅ الجزء المنشور (تعطيه للحلّال — العنوان والمدى فقط):")
+    print(f"     العنوان الهدف: {idt.address_compressed}")
+    print(f"     المدى: [{lo:#x} .. {hi:#x}]  ({hi - lo + 1:,} احتمال)")
+    print("\n  🔒 الجزء السرّي (تخفيه — هذا هو «الجواب»):")
+    print(f"     المفتاح الخاص = {secret}  ({secret:#x})")
+    print(f"     WIF = {private_key_to_wif(secret)}")
+
+    # ملف المسابقة يحوي المنشور فقط (لا الجواب) — كأنك نشرته
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(f"address={idt.address_compressed}\nbits={bits}\n"
+                f"range_start={lo:#x}\nrange_end={hi:#x}\n")
+    print(f"\n  💾 حُفظ الجزء المنشور في: {os.path.abspath(out)}")
+    print(f"\n  الآن حُلّها كأنك لا تعرف الجواب:")
+    print(f"     python -m puzzle.cli solve --address {idt.address_compressed} --bits {bits}")
+
+
+def solve_challenge(address: str, bits: int, *, progress_every: int = 50000) -> None:
+    """
+    حُلّ مسابقة: ابحث في مدى اللغز عن المفتاح الذي ينتج العنوان.
+    تلعب هنا دور *الحلّال* (مثل صائد الجائزة).
+    """
+    import time
+
+    from .keys import derive, private_key_to_wif
+    from .puzzles import puzzle_range
+
+    lo, hi = puzzle_range(bits)
+    print("=" * 66)
+    print(f"  🔍 حلّ مسابقة {bits}-bit")
+    print("=" * 66)
+    print(f"  العنوان الهدف: {address}")
+    print(f"  المدى: [{lo:#x} .. {hi:#x}]  ({hi - lo + 1:,} احتمال)\n")
+
+    def cb(k, checked):
+        print(f"  ⏳ {checked:>10,} محاولة | عند {k:#x}  (لم يطابق بعد)")
+
+    t0 = time.perf_counter()
+    res = linear_search(lo, hi, [address], progress_every=progress_every, on_progress=cb)
+    dt = time.perf_counter() - t0
+
+    if not res.found:
+        print("\n  ❌ لم يُعثر على المفتاح في هذا المدى (تأكّد من العنوان والحجم).")
+        return
+    k = res.private_key
+    print(f"\n  🎯 وُجد المفتاح! = {k}  ({k:#x})")
+    print(f"     WIF = {private_key_to_wif(k)}")
+    print(f"     بعد {res.checked:,} محاولة في {dt:.1f} ث")
+    print(f"  ✅ تحقّق: العنوان الناتج = {derive(k).address_compressed}")
+    print(f"           يساوي الهدف ؟ {derive(k).address_compressed == address}")
+
+
 def run_all(*, real: int = 5, linear_bits: int = 20, kangaroo_bits: int = 32) -> None:
     print("=" * 64)
     print("  عرض حيّ: كيف يُحلّ لغز بيتكوين على الجهاز")
